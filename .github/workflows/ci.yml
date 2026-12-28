@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install lint & test tools
+        run: pip install pytest ruff pyyaml
+
+      - name: Lint Python actions and tests (ruff)
+        run: ruff check --ignore BLE001 compose/config/actions tests
+
+      - name: Validate Rasa NLU, Domain, Rules, Stories & Compose YAML
+        run: |
+          python -c "
+          import pathlib, yaml
+          for p in sorted(pathlib.Path('compose').rglob('*.yml')):
+              yaml.safe_load(p.read_text())
+              print('VALID YAML:', p)
+          "
+
+      - name: Run custom action unit tests (pytest)
+        run: pytest -v

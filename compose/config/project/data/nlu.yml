@@ -1,0 +1,237 @@
+version: "3.1"
+
+# Training examples. This is the equivalent of a ServiceNow NLU model's
+# utterances -- and like that model, it is only as good as the phrasings
+# someone bothered to write down.
+#
+# WHEN AN INTENT MISFIRES, ADD EXAMPLES HERE AND RETRAIN. Do not reach for the
+# FallbackClassifier threshold in config.yml first; lowering it to paper over
+# thin training data is how an assistant starts confidently answering the wrong
+# question.
+
+nlu:
+
+  - intent: greet
+    examples: |
+      - hey
+      - hello
+      - hi
+      - good morning
+      - good evening
+      - morning
+      - hey there
+      - yo
+
+  - intent: goodbye
+    examples: |
+      - bye
+      - goodbye
+      - see you
+      - see you later
+      - later
+      - that's all
+      - thanks, done
+      - cheers
+
+  - intent: bot_challenge
+    examples: |
+      - are you a bot
+      - are you a human
+      - am I talking to a bot
+      - am I talking to a human
+      - what are you
+      - are you an AI
+      - is this a language model
+      - what model are you
+
+  - intent: ask_help
+    examples: |
+      - help
+      - what can you do
+      - what do you know
+      - what are my options
+      - what can I ask you
+      - show me what you can do
+      - options
+      - commands
+
+  - intent: ask_lab_health
+    examples: |
+      - is the lab healthy
+      - how is the lab doing
+      - lab health
+      - is everything up
+      - is anything down
+      - what's broken
+      - what is broken right now
+      - any failures
+      - are there any alerts
+      - status
+      - overall status
+      - health check
+      - is anything red
+      - show me failing checks
+      - what's failing
+      - any endpoints down
+
+  - intent: ask_guest_status
+    examples: |
+      - what's the status of [worker-01](guest)
+      - how is [app-01](guest) doing
+      - is [dns-01](guest) running
+      - is [worker-01](guest) up
+      - status of [workflows](guest)
+      - check [keycloak](guest)
+      - is [101](guest) running
+      - what about lxc [201](guest)
+      - how much memory is [app-01](guest) using
+      - is [metrics-db](guest) ok
+      - tell me about [agent-runner](guest)
+      - is the [git](guest) container up
+      - [postgresql](guest) status
+      - show me [ops](guest)
+      - is [agent](guest) running
+      - what state is [proxy](guest) in
+      - is [vault](guest) healthy
+      - [backup](guest)
+
+  - intent: ask_storage
+    examples: |
+      - how's storage
+      - disk space
+      - how much disk is left
+      - are we running out of space
+      - storage status
+      - how full is the archive volume
+      - how full is the array
+      - disk usage
+      - show me the volumes
+      - is the host running hot
+      - host temperature
+      - cpu and memory on the host
+      - how is hypervisor-01 doing
+      - host stats
+
+  - intent: ask_service_url
+    examples: |
+      - where is [git](service)
+      - what's the url for [git](service)
+      - how do I get to [hypervisor](service)
+      - link for [metrics](service)
+      - where do I find [keycloak](service)
+      - address of [backup](service)
+      - [postgres](service) url
+      - how do I reach [workflows](service)
+      - what's the address for [vault](service)
+      - take me to [dash](service)
+      - where does [dns](service) live
+      - url for [status](service)
+
+  - intent: request_guest_restart
+    examples: |
+      - restart [worker-01](guest)
+      - can you restart [app-01](guest)
+      - reboot [101](guest)
+      - please restart [keycloak](guest)
+      - I need [workflows](guest) restarted
+      - bounce [ops](guest)
+      - restart a guest
+      - I want to restart something
+      - file a restart request
+      - request a reboot
+      - can you reboot a container
+      - restart it
+
+  - intent: affirm
+    examples: |
+      - yes
+      - y
+      - correct
+      - that's right
+      - confirm
+      - go ahead
+      - do it
+      - yep
+      - sure
+
+  - intent: deny
+    examples: |
+      - no
+      - n
+      - nope
+      - cancel
+      - stop
+      - don't
+      - never mind
+      - forget it
+
+# Lookup tables feed RegexFeaturizer and improve entity extraction for
+# non-English infrastructure names. Keep these aligned with your inventory.
+
+  - lookup: guest
+    examples: |
+      - dns-01
+      - proxy
+      - registry-cache
+      - ci-runner
+      - worker-01
+      - app-01
+      - backup
+      - ops
+      - vault
+      - workflows
+      - agent
+      - keycloak
+      - fileserver
+      - metrics-db
+      - agent-runner
+      - git
+      - postgresql
+      - 101
+      - 102
+      - 103
+      - 201
+      - 202
+      - 301
+
+  - lookup: service
+    examples: |
+      - hypervisor
+      - dns
+      - git
+      - registry
+      - postgres
+      - backup
+      - dash
+      - homepage
+      - status
+      - gatus
+      - metrics
+      - vault
+      - keycloak
+      - events
+      - nats
+      - workflows
+      - hatchet
+      - hook
+      - files
+
+# Synonyms fold alternate user phrasings onto canonical action lookup keys.
+  - synonym: dash
+    examples: |
+      - homepage
+      - dashboard
+
+  - synonym: status
+    examples: |
+      - gatus
+
+  - synonym: workflows
+    examples: |
+      - hatchet
+      - functions dashboard
+
+  - synonym: postgresql
+    examples: |
+      - postgres
+      - the database

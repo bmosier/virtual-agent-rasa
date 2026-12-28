@@ -1,0 +1,40 @@
+# Where the Rasa server finds everything outside itself.
+
+# The custom action server -- `rasa-actions` on the compose network. Every
+# topic that reads live lab state runs here, not in the Rasa process.
+action_endpoint:
+  url: "http://rasa-actions:5055/webhook"
+
+# Conversation state stored in PostgreSQL.
+#
+# THIS IS NOT OPTIONAL PLUMBING. Rasa's default is InMemoryTrackerStore, which
+# is silent, works perfectly in testing, and loses every conversation the
+# moment the container restarts -- including mid-form state, so a half-filled
+# restart request evaporates with no error on either side.
+#
+# Same failure shape as Home Assistant falling back to SQLite when its database
+# is missing: the service keeps working and quietly stops
+# persisting. Verify after any change to 290 with:
+#   docker compose exec rasa sh -c 'echo $$TRACKER_DB_URL'
+#   psql -h postgres.example.internal -U rasa -d rasa -c 'select count(*) from events;'
+#
+# `dialect: postgresql` makes Rasa use SQLAlchemy + psycopg2, both already in
+# the rasa/rasa image. Credentials come from the environment so they stay out
+# of this tracked file.
+tracker_store:
+  type: SQL
+  dialect: "postgresql"
+  # `url` HERE IS A HOSTNAME, not a URL. SQLTrackerStore takes host, port, db,
+  # username and password separately and assembles the connection string
+  # itself. Putting a real postgresql:// URL in this key produces a DNS failure
+  # naming the whole URL as the host, which reads like a resolver problem.
+  url: ${TRACKER_DB_HOST}
+  port: ${TRACKER_DB_PORT}
+  db: ${TRACKER_DB_NAME}
+  username: ${TRACKER_DB_USER}
+  password: ${TRACKER_DB_PASSWORD}
+
+# Left on the default in-memory lock store deliberately. It is correct for a
+# single Rasa replica and the alternative is a Redis instance this lab does not
+# run. If a second replica is ever added this becomes wrong and two concurrent
+# turns for one conversation can interleave -- that is the trigger to revisit.

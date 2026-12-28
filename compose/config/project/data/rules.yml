@@ -1,0 +1,105 @@
+version: "3.1"
+
+# The topic routing table. With no TEDPolicy in config.yml, THIS FILE IS THE
+# ENTIRE DIALOGUE MANAGER -- every path the assistant can take is written here
+# and nothing else is possible.
+#
+# That is the property worth having. "Why did it do that?" is answerable by
+# reading one file, which is the same reason lab-logscan keeps its rule table
+# at /usr/local/lib/lab-logscan/lab-rules.py instead of inferring anything.
+
+rules:
+
+  # --- chitchat -------------------------------------------------------------
+
+  - rule: greet
+    steps:
+      - intent: greet
+      - action: utter_greet
+
+  - rule: goodbye
+    steps:
+      - intent: goodbye
+      - action: utter_goodbye
+
+  - rule: bot challenge
+    steps:
+      - intent: bot_challenge
+      - action: utter_iamabot
+
+  - rule: help
+    steps:
+      - intent: ask_help
+      - action: utter_help
+
+  # Reached when FallbackClassifier scores every intent below its threshold.
+  # Says so rather than picking the nearest match.
+  - rule: fallback
+    steps:
+      - intent: nlu_fallback
+      - action: utter_default
+
+  # --- read-only topics -----------------------------------------------------
+  #
+  # Each is one intent to one action. The action does the HTTP call and
+  # formats the answer; the dialogue does not branch, because there is nothing
+  # to decide.
+
+  - rule: lab health
+    steps:
+      - intent: ask_lab_health
+      - action: action_lab_health
+
+  - rule: guest status
+    steps:
+      - intent: ask_guest_status
+      - action: action_guest_status
+
+  - rule: storage and host
+    steps:
+      - intent: ask_storage
+      - action: action_storage
+
+  - rule: service url
+    steps:
+      - intent: ask_service_url
+      - action: action_service_url
+
+  # --- the one topic that writes -------------------------------------------
+  #
+  # And it does not write to the lab. It writes a REQUEST to the event spine.
+  # See action_submit_restart_request in actions/actions.py.
+
+  - rule: open the restart request form
+    steps:
+      - intent: request_guest_restart
+      - action: guest_restart_form
+      - active_loop: guest_restart_form
+
+  - rule: submit the restart request
+    condition:
+      - active_loop: guest_restart_form
+    steps:
+      - action: guest_restart_form
+      - active_loop: null
+      - slot_was_set:
+          - requested_slot: null
+      - action: action_submit_restart_request
+
+  # Cancellation. This reliably catches a "no" while the form is asking WHICH
+  # guest, because that slot maps from_entity and a bare "no" fills nothing.
+  #
+  # While the form is asking for the REASON the mapping is from_text, which
+  # captures whatever was typed -- so "no" there is at least as likely to be
+  # recorded as the reason. Type "cancel" and it still lands as a reason. The
+  # request is only a request and costs nothing to ignore, so this is logged as
+  # a rough edge rather than worked around with a hack that would make the
+  # form's behaviour harder to reason about.
+  - rule: cancel the restart request
+    condition:
+      - active_loop: guest_restart_form
+    steps:
+      - intent: deny
+      - action: action_deactivate_loop
+      - active_loop: null
+      - action: utter_restart_cancelled

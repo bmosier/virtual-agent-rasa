@@ -1,0 +1,66 @@
+# Rasa 3.6.21 (Apache-2.0) -- NLU pipeline and dialogue policies.
+#
+# THE SPLIT THAT MATTERS: a model does intent classification and entity
+# extraction, and NOTHING decides the conversation but rules.
+#
+# That is deliberate and it is the ServiceNow Virtual Agent architecture, not a
+# simplification of it. VA Designer topics are deterministic flowcharts; the
+# NLU model only picks which topic to enter. Reproducing that here means DIET
+# in the pipeline and RulePolicy in the policies, with no TED.
+#
+# It also matches how this lab already treats diagnostics -- lab-logscan is a
+# rule table with no model in the pipeline, because at 3am "which layer broke"
+# has to be answerable, not probable. A VA that can invent a dialogue path has
+# the same failure mode.
+#
+# TEDPolicy is what you would add to generalise to unseen multi-turn paths.
+# It is left out because every topic here is a rule or a form, TED would train
+# on ~6 stories and learn nothing, and it roughly triples training time. Add it
+# under `policies:` if a topic ever needs to survive a digression the rules do
+# not enumerate.
+
+recipe: default.v1
+language: en
+
+# Required since 3.6. Also stamped into every event the tracker store writes,
+# which is what makes the Postgres rows attributable if a second assistant is
+# ever pointed at the same database.
+assistant_id: lab-virtual-agent
+
+pipeline:
+  - name: WhitespaceTokenizer
+
+  # Guest names in infrastructure are not English words -- "lxc 101", "vmbr0", "archive-lv".
+  # The char_wb featuriser below is what stops those being unrecognisable
+  # tokens, and RegexFeaturizer is what lets a bare container id match.
+  - name: RegexFeaturizer
+  - name: LexicalSyntacticFeaturizer
+  - name: CountVectorsFeaturizer
+  - name: CountVectorsFeaturizer
+    analyzer: char_wb
+    min_ngram: 1
+    max_ngram: 4
+
+  # DIET does intent classification AND entity extraction in one pass. 100
+  # epochs is generous for a corpus this small; it trains in well under a
+  # minute on 4 CPU cores without requiring a GPU.
+  - name: DIETClassifier
+    epochs: 100
+    constrain_similarities: true
+
+  - name: EntitySynonymMapper
+
+  # The threshold is the load-bearing number. Below it the assistant says it
+  # does not know instead of guessing a topic -- which for a lab assistant that
+  # reports infrastructure state is the only acceptable failure. Raise it if it
+  # starts answering questions it was not asked; lower it if it stonewalls.
+  - name: FallbackClassifier
+    threshold: 0.6
+    ambiguity_threshold: 0.1
+
+policies:
+  - name: MemoizationPolicy
+  - name: RulePolicy
+    core_fallback_threshold: 0.4
+    core_fallback_action_name: action_default_fallback
+    enable_fallback_prediction: true

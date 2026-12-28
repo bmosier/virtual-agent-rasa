@@ -1,0 +1,61 @@
+version: "3.1"
+
+# Multi-turn examples for MemoizationPolicy.
+#
+# These are NOT doing the work that stories usually do. With TEDPolicy left out
+# of config.yml nothing here generalises -- MemoizationPolicy matches a
+# conversation prefix exactly or not at all, and anything it misses falls
+# through to the rules, which cover every intent anyway.
+#
+# They earn their place as executable documentation of the flows that matter,
+# and as the fixtures `rasa test core` runs against. Add a story when you want
+# a multi-turn path pinned down; add a RULE when you want it guaranteed.
+
+stories:
+
+  # The context carry that makes the `guest` slot's global mapping worth its
+  # keep: ask about a guest, then act on it without naming it again. This is
+  # the behaviour a ServiceNow VA topic gets from a slot surviving across
+  # nodes, and the reason validate_guest_restart_form re-states which guest it
+  # is about to file against.
+  - story: ask about a guest then request a restart for it
+    steps:
+      - intent: ask_guest_status
+        entities:
+          - guest: "worker-01"
+      - action: action_guest_status
+      - intent: request_guest_restart
+      - action: guest_restart_form
+      - active_loop: guest_restart_form
+      - slot_was_set:
+          - guest: "worker-01"
+
+  - story: health check then drill into the guest that is down
+    steps:
+      - intent: greet
+      - action: utter_greet
+      - intent: ask_lab_health
+      - action: action_lab_health
+      - intent: ask_guest_status
+        entities:
+          - guest: "app-01"
+      - action: action_guest_status
+
+  - story: look up where something lives and leave
+    steps:
+      - intent: ask_service_url
+        entities:
+          - service: "metrics"
+      - action: action_service_url
+      - intent: goodbye
+      - action: utter_goodbye
+
+  - story: restart request opened and abandoned
+    steps:
+      - intent: request_guest_restart
+      - action: guest_restart_form
+      - active_loop: guest_restart_form
+      - intent: deny
+      - action: action_deactivate_loop
+      - active_loop: null
+      - action: utter_restart_cancelled

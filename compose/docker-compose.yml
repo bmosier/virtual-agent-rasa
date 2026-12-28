@@ -1,0 +1,94 @@
+# Deterministic NLU Virtual Agent (Rasa Open Source 3.6.21, Apache-2.0)
+# Three services from one pinned image — zero SDK/core version skew.
+
+services:
+  rasa-train:
+    image: rasa/rasa:${RASA_VERSION:-3.6.21}
+    container_name: rasa-train
+    restart: "no"
+    user: root
+    environment:
+      RASA_TELEMETRY_ENABLED: "false"
+    volumes:
+      - ./config/project:/app/project:ro
+      - rasa-models:/app/models
+    command:
+      - train
+      - --config=/app/project/config.yml
+      - --domain=/app/project/domain.yml
+      - --data=/app/project/data
+      - --out=/app/models
+      - --quiet
+
+  rasa:
+    image: rasa/rasa:${RASA_VERSION:-3.6.21}
+    container_name: rasa
+    restart: unless-stopped
+    depends_on:
+      rasa-train:
+        condition: service_completed_successfully
+      rasa-actions:
+        condition: service_started
+    ports:
+      - "5005:5005"
+    environment:
+      TZ: ${TZ:-UTC}
+      RASA_TELEMETRY_ENABLED: "false"
+      TRACKER_DB_HOST: ${TRACKER_DB_HOST}
+      TRACKER_DB_PORT: ${TRACKER_DB_PORT:-5432}
+      TRACKER_DB_NAME: ${TRACKER_DB_NAME:-rasa}
+      TRACKER_DB_USER: ${TRACKER_DB_USER:-rasa}
+      TRACKER_DB_PASSWORD: ${TRACKER_DB_PASSWORD}
+    volumes:
+      - ./config/project:/app/project:ro
+      - rasa-models:/app/models
+    command:
+      # Deliberately omits --enable-api so only POST /webhooks/rest/webhook is exposed.
+      - run
+      - --model=/app/models
+      - --endpoints=/app/project/endpoints.yml
+      - --credentials=/app/project/credentials.yml
+      - --port=5005
+      - --cors=*
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:5005/ >/dev/null || exit 1"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 90s
+
+  rasa-actions:
+    image: rasa/rasa:${RASA_VERSION:-3.6.21}
+    container_name: rasa-actions
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-UTC}
+      RASA_TELEMETRY_ENABLED: "false"
+      LAB_HOST_NAME: ${LAB_HOST_NAME:-hypervisor-01}
+      LAB_DOMAIN: ${LAB_DOMAIN:-example.internal}
+      LAB_HTTP_TIMEOUT: ${LAB_HTTP_TIMEOUT:-8}
+      GATUS_URL: ${GATUS_URL}
+      PVE_URL: ${PVE_URL}
+      PVE_TOKEN_ID: ${PVE_TOKEN_ID}
+      PVE_TOKEN_SECRET: ${PVE_TOKEN_SECRET}
+      GLANCES_URL: ${GLANCES_URL}
+      GLANCES_USER: ${GLANCES_USER}
+      GLANCES_PASSWORD: ${GLANCES_PASSWORD}
+      INGRESS_URL: ${INGRESS_URL}
+      INGRESS_TOKEN: ${INGRESS_TOKEN}
+    volumes:
+      - ./config/actions:/app/actions:ro
+    command:
+      - run
+      - actions
+      - --actions=actions
+      - --port=5055
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:5055/health >/dev/null || exit 1"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  rasa-models:

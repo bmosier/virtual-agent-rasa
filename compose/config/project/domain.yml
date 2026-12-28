@@ -1,0 +1,130 @@
+version: "3.1"
+
+# The assistant's whole world: what it can understand, what it remembers, what
+# it can say, and what it can do.
+#
+# Read this next to data/rules.yml. Together they are the equivalent of a
+# ServiceNow Virtual Agent topic list -- this file declares the vocabulary and
+# the actions, rules.yml wires intent to flow.
+
+intents:
+  - greet
+  - goodbye
+  - bot_challenge
+  - ask_help
+  - ask_lab_health
+  - ask_guest_status
+  - ask_storage
+  - ask_service_url
+  - request_guest_restart
+  - affirm
+  - deny
+
+entities:
+  - guest
+  - service
+
+slots:
+  # Filled from an entity anywhere in the conversation, not only inside the
+  # form. That is intentional and it is what makes "how is worker-01 doing?"
+  # followed by "restart it" work -- the guest is already in context, exactly
+  # the way a VA topic carries a slot across turns.
+  #
+  # The cost is that it STAYS filled. validate_guest_restart_form re-confirms
+  # it rather than silently acting on a guest named three turns ago.
+  guest:
+    type: text
+    influence_conversation: false
+    mappings:
+      - type: from_entity
+        entity: guest
+
+  service:
+    type: text
+    influence_conversation: false
+    mappings:
+      - type: from_entity
+        entity: service
+
+  # Free text, and only while the form is asking for it. Without the condition
+  # this would swallow every message in the conversation as a "reason".
+  reason:
+    type: text
+    influence_conversation: false
+    mappings:
+      - type: from_text
+        conditions:
+          - active_loop: guest_restart_form
+            requested_slot: reason
+
+forms:
+  # The slot-filling equivalent of a VA Designer form. Both slots are required
+  # before action_submit_restart_request runs -- a restart request with no
+  # stated reason is not a request, it is an accident waiting to be audited.
+  guest_restart_form:
+    required_slots:
+      - guest
+      - reason
+
+actions:
+  - action_lab_health
+  - action_guest_status
+  - action_storage
+  - action_service_url
+  - action_submit_restart_request
+  - validate_guest_restart_form
+
+responses:
+  utter_greet:
+    - text: "Lab assistant. I can report health, guest status, storage and where services live."
+      buttons:
+        - title: "Lab health"
+          payload: "/ask_lab_health"
+        - title: "Storage"
+          payload: "/ask_storage"
+        - title: "What can you do?"
+          payload: "/ask_help"
+
+  utter_goodbye:
+    - text: "Right you are."
+
+  utter_iamabot:
+    - text: "A Rasa assistant with deterministic topics and no language model in the dialogue path -- I can only do the things I was explicitly taught."
+
+  utter_help:
+    - text: |-
+        Four things I can read, and one I can request:
+
+        - overall health (Gatus)
+        - the status of a named guest (hypervisor API)
+        - host storage and temperature (Glances)
+        - where a service lives (its internal hostname)
+
+        I can also file a restart request for a guest. I cannot restart
+        anything myself -- that separation is deliberate by design.
+
+  # Form prompts. These are the "questions" of the topic.
+  utter_ask_guest:
+    - text: "Which guest? Name or container id -- e.g. worker-01, app-01, or 101."
+
+  utter_ask_reason:
+    - text: "What's the reason? This goes into the request record."
+
+  utter_restart_cancelled:
+    - text: "Cancelled. Nothing was requested and nothing was touched."
+
+  # The fallback. It says what it did not understand rather than guessing --
+  # the FallbackClassifier threshold in config.yml is what routes here.
+  utter_default:
+    - text: "I didn't follow that, and I'd rather say so than guess at it."
+      buttons:
+        - title: "What can you do?"
+          payload: "/ask_help"
+
+session_config:
+  # A conversation older than an hour starts fresh. Long enough to come back to
+  # a tab after a meeting, short enough that a stale `guest` slot cannot lead
+  # somewhere surprising the next morning.
+  session_expiration_time: 60
+  # Slots do NOT survive the new session, which is the point of the above.
+  carry_over_slots_to_new_session: false
